@@ -21,6 +21,7 @@ interface EpisodeAssemblerViewProps {
   generatedMap: Record<string, GeneratedAudio>;
   prebuiltEpisode: PrebuiltManifest["episode"] | null;
   prebuiltJingle?: PrebuiltManifest["jingle"] | null;
+  prebuiltPresentation?: PrebuiltManifest["presentation"] | null;
   hasEditedAudio: boolean;
   settings: AssemblySettings;
   onUpdateSettings: (next: AssemblySettings) => void;
@@ -59,6 +60,7 @@ export function EpisodeAssemblerView({
   generatedMap,
   prebuiltEpisode,
   prebuiltJingle,
+  prebuiltPresentation,
   hasEditedAudio,
   settings,
   onUpdateSettings,
@@ -356,7 +358,7 @@ export function EpisodeAssemblerView({
       {/* Standalone Radio Vinheta Player */}
       {prebuiltJingle && (
         <AudioPlayerBar
-          title={prebuiltJingle.title}
+          title={`01. ${prebuiltJingle.title}`}
           subtitle={`Vinheta separada da emissora · MP3 192 kbps · ${formatFileSize(
             prebuiltJingle.fileSizeBytes
           )}`}
@@ -373,6 +375,31 @@ export function EpisodeAssemblerView({
             triggerDirectUrlDownload(
               prebuiltJingle.wavUrl,
               "vinheta-radio-luz-do-evangelho.wav"
+            )
+          }
+        />
+      )}
+
+      {/* Welcome & Radio Programming Presentation Player (plays after Vinheta) */}
+      {prebuiltPresentation && (
+        <AudioPlayerBar
+          title={`02. ${prebuiltPresentation.title}`}
+          subtitle={`Após a vinheta · MP3 192 kbps · ${formatFileSize(
+            prebuiltPresentation.fileSizeBytes
+          )} · Só músicas da Igreja em vários idiomas`}
+          blobUrl={prebuiltPresentation.mp3Url}
+          durationSeconds={prebuiltPresentation.durationSeconds}
+          peaks={prebuiltPresentation.peaks}
+          onDownloadMp3={() =>
+            triggerDirectUrlDownload(
+              prebuiltPresentation.mp3Url,
+              "boas-vindas-programacao-radio-luz-do-evangelho.mp3"
+            )
+          }
+          onDownloadWav={() =>
+            triggerDirectUrlDownload(
+              prebuiltPresentation.wavUrl,
+              "boas-vindas-programacao-radio-luz-do-evangelho.wav"
             )
           }
         />

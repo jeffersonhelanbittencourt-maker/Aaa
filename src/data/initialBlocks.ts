@@ -23,6 +23,57 @@ export const INITIAL_BLOCKS: ScriptBlock[] = [
     ],
   },
   {
+    id: "bloco-apresentacao",
+    code: "Boas-vindas",
+    title: "Boas-vindas e Programação da Nova Rádio",
+    subtitle: "Apresentação da rádio, só músicas da Igreja em vários idiomas e quadros especiais",
+    category: "extra",
+    enabled: true,
+    allowMusicBed: false,
+    lines: [
+      {
+        id: "ap-1",
+        speaker: "DAVI",
+        text: "Sejam muito bem-vindos à nova Rádio Luz do Evangelho! Uma voz de esperança, uma luz para sua jornada.",
+      },
+      {
+        id: "ap-2",
+        speaker: "CLARA",
+        text: "É uma alegria receber você nesta emissora digital independente, criada com carinho para acompanhar o seu dia com paz, fé e boa informação.",
+      },
+      {
+        id: "ap-3",
+        speaker: "DAVI",
+        text: "E o que vai tocar por aqui? Nossa programação musical é dedicada exclusivamente às músicas da Igreja.",
+      },
+      {
+        id: "ap-4",
+        speaker: "CLARA",
+        text: "Isso mesmo: só músicas da Igreja, escolhidas para elevar o espírito em todos os momentos do dia. Você vai ouvir hinos tradicionais, apresentações de corais, versões instrumentais suaves e canções para jovens e famílias.",
+      },
+      {
+        id: "ap-5",
+        speaker: "DAVI",
+        text: "E o repertório atravessa fronteiras: além de músicas em português, teremos louvores em inglês, espanhol e vários outros idiomas, reunindo vozes do mundo inteiro na mesma sintonia.",
+      },
+      {
+        id: "ap-6",
+        speaker: "CLARA",
+        text: "Além da música contínua, você acompanha o Giro SUD, nosso noticiário independente com os principais destaques e novidades para a comunidade.",
+      },
+      {
+        id: "ap-7",
+        speaker: "DAVI",
+        text: "Também preparamos quadros especiais ao longo da semana: pausas de reflexão para o lar, mensagens curtas de ânimo para começar a manhã, seleções tranquilas para a noite e especiais musicais de fim de semana.",
+      },
+      {
+        id: "ap-8",
+        speaker: "CLARA",
+        text: "Tudo com linguagem simples, próxima e acolhedora, para ouvir em casa, no trabalho ou no caminho. Sinta-se em casa: a Rádio Luz do Evangelho já está no ar com você!",
+      },
+    ],
+  },
+  {
     id: "bloco-2-noticias",
     code: "Bloco 02",
     title: "Templos, Missões e Conferência Geral",

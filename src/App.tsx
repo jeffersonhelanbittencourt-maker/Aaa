@@ -23,7 +23,7 @@ import { formatDuration, inspectBlockCompliance } from "./utils/scriptRules";
 
 type StudioTab = "montagem" | "roteiro" | "diretrizes" | "guia";
 
-const STORAGE_BLOCKS_KEY = "radio-luz-blocks-v2";
+const STORAGE_BLOCKS_KEY = "radio-luz-blocks-v3";
 const STORAGE_SETTINGS_KEY = "radio-luz-settings-v1";
 
 const DEFAULT_SETTINGS: AssemblySettings = {
@@ -73,6 +73,9 @@ export default function App() {
   const [generatedMap, setGeneratedMap] = useState<Record<string, GeneratedAudio>>({});
   const [prebuiltEpisode, setPrebuiltEpisode] = useState<PrebuiltManifest["episode"] | null>(null);
   const [prebuiltJingle, setPrebuiltJingle] = useState<PrebuiltManifest["jingle"] | null>(null);
+  const [prebuiltPresentation, setPrebuiltPresentation] = useState<
+    PrebuiltManifest["presentation"] | null
+  >(null);
   const [hasEditedAudio, setHasEditedAudio] = useState(false);
 
   const [generatingBlockId, setGeneratingBlockId] = useState<string | null>(null);
@@ -107,6 +110,7 @@ export default function App() {
         setGeneratedMap((prev) => ({ ...hydrated, ...prev }));
         setPrebuiltEpisode(manifest.episode);
         setPrebuiltJingle(manifest.jingle ?? null);
+        setPrebuiltPresentation(manifest.presentation ?? null);
       })
       .catch(() => {
         // Optional static manifest; live TTS synthesis remains available
@@ -590,6 +594,7 @@ export default function App() {
               generatedMap={generatedMap}
               prebuiltEpisode={prebuiltEpisode}
               prebuiltJingle={prebuiltJingle}
+              prebuiltPresentation={prebuiltPresentation}
               hasEditedAudio={hasEditedAudio}
               settings={settings}
               onUpdateSettings={handleUpdateSettings}

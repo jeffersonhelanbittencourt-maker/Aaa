@@ -72,6 +72,17 @@ export interface PrebuiltManifest {
     peaks: number[];
     fileSizeBytes: number;
   };
+  presentation?: {
+    id: string;
+    title: string;
+    subtitle: string;
+    mp3Url: string;
+    wavUrl: string;
+    durationSeconds: number;
+    sampleRate: number;
+    peaks: number[];
+    fileSizeBytes: number;
+  };
 }
 
 export interface AssemblySettings {

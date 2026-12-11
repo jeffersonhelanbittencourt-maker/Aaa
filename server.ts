@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, Modality } from "@google/genai";
 import express from "express";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -9,8 +9,18 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 
-// speechMetadata and speechConfig require v1beta on @google/genai >= 3.0.0.
+// speechMetadata, speechConfig, and Live API require v1beta on @google/genai >= 3.0.0.
 const ttsAi = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
+  apiVersion: "v1beta",
+  httpOptions: {
+    headers: {
+      "User-Agent": "aistudio-build",
+    },
+  },
+});
+
+const liveAi = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
   apiVersion: "v1beta",
   httpOptions: {
@@ -260,45 +270,140 @@ async function synthesizeMultiSpeakerChunk(lines: DialogueLineInput[]): Promise<
   });
 }
 
-async function synthesizeSingleTurn(line: DialogueLineInput): Promise<ParsedWav> {
-  const response = await withRetry(() =>
-    ttsAi.models.generateContent({
-      model: "gemini-3.8-flash-lite-tts",
-      contents: [
-        {
-          role: "user",
-          parts: [
-            {
-              text: line.text,
-              speechMetadata: {
-                style: STYLE_MAP[line.speaker],
-              },
-            },
-          ],
-        },
-      ],
-      config: {
-        responseModalities: ["AUDIO"],
-        speechConfig: {
-          voiceConfig: {
-            prebuiltVoiceConfig: { voiceName: VOICE_MAP[line.speaker] },
-          },
+async function synthesizeViaLiveApi(line: DialogueLineInput): Promise<ParsedWav> {
+  const chunks: Buffer[] = [];
+  let finished = false;
+  let resolveDone!: () => void;
+  let rejectDone!: (err: Error) => void;
+  const donePromise = new Promise<void>((res, rej) => {
+    resolveDone = res;
+    rejectDone = rej;
+  });
+
+  const roleDesc =
+    line.speaker === "DAVI"
+      ? "um locutor de rádio FM brasileiro, voz masculina calorosa, firme e natural"
+      : "uma locutora de rádio FM brasileira, voz feminina clara, acolhedora e natural";
+
+  const session = await liveAi.live.connect({
+    model: "gemini-4-live",
+    config: {
+      responseModalities: [Modality.AUDIO],
+      speechConfig: {
+        voiceConfig: {
+          prebuiltVoiceConfig: { voiceName: VOICE_MAP[line.speaker] },
         },
       },
-    })
-  );
+      systemInstruction: `Você é ${roleDesc}. Leia exatamente, palavra por palavra, apenas o texto solicitado em português do Brasil, sem adicionar introduções, comentários ou nomes de locutores.`,
+    },
+    callbacks: {
+      onmessage: (msg) => {
+        const sc = msg.serverContent;
+        for (const part of sc?.modelTurn?.parts ?? []) {
+          if (part.inlineData?.data) {
+            chunks.push(Buffer.from(part.inlineData.data, "base64"));
+          }
+        }
+        if (sc?.turnComplete && !finished) {
+          finished = true;
+          resolveDone();
+        }
+      },
+      onerror: (e) => {
+        if (!finished) {
+          finished = true;
+          rejectDone(new Error(String(e)));
+        }
+      },
+      onclose: () => {
+        if (!finished) {
+          finished = true;
+          resolveDone();
+        }
+      },
+    },
+  });
 
-  const base64Audio =
-    response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-  if (!base64Audio) {
-    throw new Error("O modelo de voz não retornou áudio para a fala selecionada.");
+  try {
+    session.sendClientContent({
+      turns: [
+        {
+          role: "user",
+          parts: [{ text: `Leia exatamente este texto: ${line.text}` }],
+        },
+      ],
+      turnComplete: true,
+    });
+
+    await Promise.race([
+      donePromise,
+      new Promise((_, rej) =>
+        setTimeout(() => rej(new Error("Tempo esgotado na síntese de voz Live.")), 20000)
+      ),
+    ]);
+  } finally {
+    session.close();
   }
 
-  const parsed = extractWavPcm(Buffer.from(base64Audio, "base64"));
+  const pcm = Buffer.concat(chunks);
+  if (pcm.length === 0) {
+    throw new Error("A API Live não retornou áudio para a fala selecionada.");
+  }
   return {
-    ...parsed,
-    pcmData: trimEdgeSilence(parsed.pcmData, parsed.sampleRate),
+    sampleRate: 24000,
+    numChannels: 1,
+    bitsPerSample: 16,
+    pcmData: trimEdgeSilence(pcm, 24000),
   };
+}
+
+async function synthesizeSingleTurn(line: DialogueLineInput): Promise<ParsedWav> {
+  try {
+    const response = await withRetry(() =>
+      ttsAi.models.generateContent({
+        model: "gemini-3.8-flash-lite-tts",
+        contents: [
+          {
+            role: "user",
+            parts: [
+              {
+                text: line.text,
+                speechMetadata: {
+                  style: STYLE_MAP[line.speaker],
+                },
+              },
+            ],
+          },
+        ],
+        config: {
+          responseModalities: ["AUDIO"],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName: VOICE_MAP[line.speaker] },
+            },
+          },
+        },
+      })
+    );
+
+    const base64Audio =
+      response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+    if (!base64Audio) {
+      throw new Error("O modelo de voz não retornou áudio para a fala selecionada.");
+    }
+
+    const parsed = extractWavPcm(Buffer.from(base64Audio, "base64"));
+    return {
+      ...parsed,
+      pcmData: trimEdgeSilence(parsed.pcmData, parsed.sampleRate),
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED")) {
+      return synthesizeViaLiveApi(line);
+    }
+    throw err;
+  }
 }
 
 function formatApiError(err: unknown): { status: number; message: string } {
