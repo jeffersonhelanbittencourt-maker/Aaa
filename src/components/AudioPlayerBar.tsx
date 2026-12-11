@@ -12,6 +12,7 @@ interface AudioPlayerBarProps {
   onDownloadWav: () => void;
   isEncodingMp3?: boolean;
   mp3Progress?: number;
+  autoPlay?: boolean;
 }
 
 export function AudioPlayerBar({
@@ -24,6 +25,7 @@ export function AudioPlayerBar({
   onDownloadWav,
   isEncodingMp3 = false,
   mp3Progress = 0,
+  autoPlay = false,
 }: AudioPlayerBarProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -35,12 +37,20 @@ export function AudioPlayerBar({
     setIsPlaying(false);
     setCurrentTime(0);
     setTotalTime(durationSeconds);
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
-      audioRef.current.playbackRate = playbackRate;
+    const el = audioRef.current;
+    if (el) {
+      el.pause();
+      el.currentTime = 0;
+      el.playbackRate = playbackRate;
+      if (autoPlay) {
+        el.play()
+          .then(() => setIsPlaying(true))
+          .catch(() => {
+            // Browser autoplay restriction fallback
+          });
+      }
     }
-  }, [blobUrl, durationSeconds, playbackRate]);
+  }, [blobUrl, durationSeconds, playbackRate, autoPlay]);
 
   const togglePlay = async () => {
     const el = audioRef.current;

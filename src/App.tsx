@@ -8,6 +8,7 @@ import { INITIAL_BLOCKS } from "./data/initialBlocks";
 import type {
   AssemblySettings,
   GeneratedAudio,
+  LibraryClipItem,
   PrebuiltManifest,
   ScriptBlock,
 } from "./types/radio";
@@ -76,6 +77,7 @@ export default function App() {
   const [prebuiltPresentation, setPrebuiltPresentation] = useState<
     PrebuiltManifest["presentation"] | null
   >(null);
+  const [prebuiltLibrary, setPrebuiltLibrary] = useState<LibraryClipItem[]>([]);
   const [hasEditedAudio, setHasEditedAudio] = useState(false);
 
   const [generatingBlockId, setGeneratingBlockId] = useState<string | null>(null);
@@ -111,6 +113,7 @@ export default function App() {
         setPrebuiltEpisode(manifest.episode);
         setPrebuiltJingle(manifest.jingle ?? null);
         setPrebuiltPresentation(manifest.presentation ?? null);
+        setPrebuiltLibrary(Array.isArray(manifest.library) ? manifest.library : []);
       })
       .catch(() => {
         // Optional static manifest; live TTS synthesis remains available
@@ -595,6 +598,7 @@ export default function App() {
               prebuiltEpisode={prebuiltEpisode}
               prebuiltJingle={prebuiltJingle}
               prebuiltPresentation={prebuiltPresentation}
+              prebuiltLibrary={prebuiltLibrary}
               hasEditedAudio={hasEditedAudio}
               settings={settings}
               onUpdateSettings={handleUpdateSettings}

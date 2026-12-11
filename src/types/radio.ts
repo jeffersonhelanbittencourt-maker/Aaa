@@ -38,6 +38,22 @@ export interface GeneratedAudio {
   fileSizeBytes?: number;
 }
 
+export type LibraryClipCategory = "musica" | "intervalo" | "reflexao" | "radionovela";
+
+export interface LibraryClipItem {
+  id: string;
+  category: LibraryClipCategory;
+  title: string;
+  subtitle: string;
+  filename: string;
+  mp3Url: string;
+  wavUrl: string;
+  durationSeconds: number;
+  sampleRate: number;
+  peaks: number[];
+  fileSizeBytes: number;
+}
+
 export interface PrebuiltManifest {
   generatedAt: string;
   blocks: Record<
@@ -83,6 +99,7 @@ export interface PrebuiltManifest {
     peaks: number[];
     fileSizeBytes: number;
   };
+  library?: LibraryClipItem[];
 }
 
 export interface AssemblySettings {

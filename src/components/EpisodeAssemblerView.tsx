@@ -1,8 +1,10 @@
-import { AlertCircle, CheckCircle2, Download, Layers, Loader2, Music2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Download, Layers, Loader2, Music2, Play } from "lucide-react";
 import { useState } from "react";
 import type {
   AssemblySettings,
   GeneratedAudio,
+  LibraryClipCategory,
+  LibraryClipItem,
   PrebuiltManifest,
   ScriptBlock,
 } from "../types/radio";
@@ -22,6 +24,7 @@ interface EpisodeAssemblerViewProps {
   prebuiltEpisode: PrebuiltManifest["episode"] | null;
   prebuiltJingle?: PrebuiltManifest["jingle"] | null;
   prebuiltPresentation?: PrebuiltManifest["presentation"] | null;
+  prebuiltLibrary?: LibraryClipItem[];
   hasEditedAudio: boolean;
   settings: AssemblySettings;
   onUpdateSettings: (next: AssemblySettings) => void;
@@ -55,12 +58,20 @@ function triggerDirectUrlDownload(url: string, filename: string) {
   anchor.remove();
 }
 
+const CATEGORY_LABEL: Record<LibraryClipCategory, string> = {
+  musica: "Programa Musical",
+  intervalo: "Intervalo",
+  reflexao: "Reflexão do Dia",
+  radionovela: "Radionovela",
+};
+
 export function EpisodeAssemblerView({
   blocks,
   generatedMap,
   prebuiltEpisode,
   prebuiltJingle,
   prebuiltPresentation,
+  prebuiltLibrary = [],
   hasEditedAudio,
   settings,
   onUpdateSettings,
@@ -74,6 +85,19 @@ export function EpisodeAssemblerView({
   const [mp3Progress, setMp3Progress] = useState(0);
   const [assembleError, setAssembleError] = useState<string | null>(null);
   const [assembled, setAssembled] = useState<AssembledPreview | null>(null);
+  const [libraryFilter, setLibraryFilter] = useState<"todos" | LibraryClipCategory>("todos");
+  const [activeLibraryClipId, setActiveLibraryClipId] = useState<string | null>(null);
+
+  const musicaCount = prebuiltLibrary.filter((item) => item.category === "musica").length;
+  const intervaloCount = prebuiltLibrary.filter((item) => item.category === "intervalo").length;
+  const reflexaoCount = prebuiltLibrary.filter((item) => item.category === "reflexao").length;
+  const radionovelaCount = prebuiltLibrary.filter(
+    (item) => item.category === "radionovela"
+  ).length;
+  const filteredLibrary =
+    libraryFilter === "todos"
+      ? prebuiltLibrary
+      : prebuiltLibrary.filter((item) => item.category === libraryFilter);
 
   const enabledBlocks = blocks.filter((b) => b.enabled);
   const readyBlocks = enabledBlocks.filter((b) => Boolean(generatedMap[b.id]));
@@ -403,6 +427,144 @@ export function EpisodeAssemblerView({
             )
           }
         />
+      )}
+
+      {/* Standalone 24h Radio Programming Library */}
+      {prebuiltLibrary.length > 0 && (
+        <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-200">
+          <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">
+                Biblioteca de Programação — MP3 Separados
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Chamadas musicais, pausas de intervalo, reflexões das Escrituras e os 5 capítulos da
+                radionovela em MP3 separados.
+              </p>
+            </div>
+
+            <div className="inline-flex flex-wrap p-0.5 bg-slate-100 rounded-md gap-0.5">
+              {(
+                [
+                  { id: "todos", label: `Todos (${prebuiltLibrary.length})` },
+                  { id: "musica", label: `Programas (${musicaCount})` },
+                  { id: "intervalo", label: `Intervalos (${intervaloCount})` },
+                  { id: "reflexao", label: `Reflexões (${reflexaoCount})` },
+                  { id: "radionovela", label: `Radionovela (${radionovelaCount})` },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setLibraryFilter(tab.id)}
+                  className={`px-2.5 py-1 text-xs rounded-sm whitespace-nowrap transition-colors ${
+                    libraryFilter === tab.id
+                      ? "bg-white text-slate-900 shadow-xs font-medium"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="divide-y divide-slate-100">
+            {filteredLibrary.map((item) => {
+              const isExpanded = activeLibraryClipId === item.id;
+              const wavFilename = item.filename.replace(/\.mp3$/i, ".wav");
+              return (
+                <div key={item.id} className="px-5 py-3.5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                        <span className="font-medium text-slate-700">
+                          {CATEGORY_LABEL[item.category]}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums">
+                          {formatDuration(item.durationSeconds)}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums">
+                          {formatFileSize(item.fileSizeBytes)}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {item.category === "reflexao"
+                            ? "Vozes limpas sem trilha"
+                            : item.category === "radionovela"
+                              ? "Radionovela com efeitos sonoros e vozes"
+                              : "Com toque suave inicial"}
+                        </span>
+                      </div>
+                      <p className="text-sm font-medium text-slate-900 mt-0.5 truncate">
+                        {item.title}
+                      </p>
+                      <p className="text-xs text-slate-500 mt-0.5">{item.subtitle}</p>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActiveLibraryClipId(isExpanded ? null : item.id)
+                        }
+                        className={`px-3 py-1.5 text-xs font-medium rounded-md inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                          isExpanded
+                            ? "bg-slate-900 text-white"
+                            : "text-slate-800 bg-slate-100 hover:bg-slate-200"
+                        }`}
+                      >
+                        <Play className="w-3.5 h-3.5" />
+                        {isExpanded ? "Ocultar player" : "Ouvir"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => triggerDirectUrlDownload(item.wavUrl, wavFilename)}
+                        className="px-2.5 py-1.5 text-xs font-medium text-slate-700 border border-slate-300 hover:bg-slate-50 rounded-md inline-flex items-center gap-1 whitespace-nowrap"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        WAV
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => triggerDirectUrlDownload(item.mp3Url, item.filename)}
+                        className="px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-md inline-flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        Baixar MP3
+                      </button>
+                    </div>
+                  </div>
+
+                  {isExpanded && (
+                    <div className="pt-1">
+                      <AudioPlayerBar
+                        title={item.title}
+                        subtitle={`${CATEGORY_LABEL[item.category]} · MP3 192 kbps · ${formatFileSize(
+                          item.fileSizeBytes
+                        )}`}
+                        blobUrl={item.mp3Url}
+                        durationSeconds={item.durationSeconds}
+                        peaks={item.peaks}
+                        autoPlay
+                        onDownloadMp3={() =>
+                          triggerDirectUrlDownload(item.mp3Url, item.filename)
+                        }
+                        onDownloadWav={() =>
+                          triggerDirectUrlDownload(item.wavUrl, wavFilename)
+                        }
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
       )}
 
       {/* Ready Full Episode Player */}
