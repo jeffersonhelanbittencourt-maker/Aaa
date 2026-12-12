@@ -1,4 +1,4 @@
-export type SpeakerRole = "DAVI" | "CLARA";
+export type SpeakerRole = "DAVI" | "CLARA" | "SENIOR" | "JOVEM";
 
 export type BlockCategory =
   | "abertura"
@@ -38,7 +38,13 @@ export interface GeneratedAudio {
   fileSizeBytes?: number;
 }
 
-export type LibraryClipCategory = "musica" | "intervalo" | "reflexao" | "radionovela";
+export type LibraryClipCategory =
+  | "vem_segue_me"
+  | "musica"
+  | "convite"
+  | "intervalo"
+  | "reflexao"
+  | "radionovela";
 
 export interface LibraryClipItem {
   id: string;
@@ -100,6 +106,16 @@ export interface PrebuiltManifest {
     fileSizeBytes: number;
   };
   library?: LibraryClipItem[];
+}
+
+export interface AiGeneratedSegment {
+  title: string;
+  subtitle: string;
+  category: LibraryClipCategory;
+  allowMusicBed: boolean;
+  technicalNotes: string;
+  scheduleTip: string;
+  lines: DialogueLine[];
 }
 
 export interface AssemblySettings {

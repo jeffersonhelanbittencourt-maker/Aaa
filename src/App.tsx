@@ -1,11 +1,14 @@
 import { CheckCircle2, Loader2, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { AiStudioCreatorView } from "./components/AiStudioCreatorView";
 import { AudioGuideView } from "./components/AudioGuideView";
 import { BlockEditorView } from "./components/BlockEditorView";
 import { EpisodeAssemblerView } from "./components/EpisodeAssemblerView";
 import { GuidelinesView } from "./components/GuidelinesView";
+import { VemSegueMeView } from "./components/VemSegueMeView";
 import { INITIAL_BLOCKS } from "./data/initialBlocks";
 import type {
+  AiGeneratedSegment,
   AssemblySettings,
   GeneratedAudio,
   LibraryClipItem,
@@ -22,7 +25,7 @@ import {
 } from "./utils/audioEngine";
 import { formatDuration, inspectBlockCompliance } from "./utils/scriptRules";
 
-type StudioTab = "montagem" | "roteiro" | "diretrizes" | "guia";
+type StudioTab = "montagem" | "vem" | "ia" | "roteiro" | "guia";
 
 const STORAGE_BLOCKS_KEY = "radio-luz-blocks-v3";
 const STORAGE_SETTINGS_KEY = "radio-luz-settings-v1";
@@ -71,6 +74,9 @@ export default function App() {
   const [selectedBlockId, setSelectedBlockId] = useState<string>("bloco-2-noticias");
   const [settings, setSettings] = useState<AssemblySettings>(loadSavedSettings);
 
+  const [aiDraftPrompt, setAiDraftPrompt] = useState("");
+  const [aiDraftPreset, setAiDraftPreset] = useState("");
+
   const [generatedMap, setGeneratedMap] = useState<Record<string, GeneratedAudio>>({});
   const [prebuiltEpisode, setPrebuiltEpisode] = useState<PrebuiltManifest["episode"] | null>(null);
   const [prebuiltJingle, setPrebuiltJingle] = useState<PrebuiltManifest["jingle"] | null>(null);
@@ -87,7 +93,6 @@ export default function App() {
   const [encodingBlockId, setEncodingBlockId] = useState<string | null>(null);
   const [mp3Progress, setMp3Progress] = useState(0);
 
-  // Hydrate pre-generated Gemini TTS MP3s immediately on load
   useEffect(() => {
     let active = true;
     fetch("/audio/manifest.json")
@@ -287,8 +292,8 @@ export default function App() {
     const newBlock: ScriptBlock = {
       id: newId,
       code: `Bloco ${String(nextIndex).padStart(2, "0")}`,
-      title: "Bloco Extra do Giro SUD",
-      subtitle: "Notícia ou aviso adicional em áudio limpo",
+      title: "Bloco Extra da Programação",
+      subtitle: "Quadro inédito em áudio limpo com múltiplas vozes",
       category: "extra",
       enabled: true,
       allowMusicBed: false,
@@ -304,6 +309,25 @@ export default function App() {
           text: "Escreva aqui a continuação com tom claro e acolhedor.",
         },
       ],
+    };
+    setBlocks((prev) => [...prev, newBlock]);
+    setSelectedBlockId(newId);
+    setHasEditedAudio(true);
+    setActiveTab("roteiro");
+  };
+
+  const handleAddAiSegmentToBlocks = (segment: AiGeneratedSegment) => {
+    const nextIndex = blocks.length + 1;
+    const newId = `bloco-extra-${Date.now()}`;
+    const newBlock: ScriptBlock = {
+      id: newId,
+      code: `IA ${String(nextIndex).padStart(2, "0")}`,
+      title: segment.title,
+      subtitle: segment.subtitle,
+      category: "extra",
+      enabled: true,
+      allowMusicBed: segment.allowMusicBed,
+      lines: segment.lines,
     };
     setBlocks((prev) => [...prev, newBlock]);
     setSelectedBlockId(newId);
@@ -348,10 +372,18 @@ export default function App() {
     }
   };
 
+  const navItems: ReadonlyArray<{ id: StudioTab; label: string }> = [
+    { id: "montagem", label: "MP3 Prontos" },
+    { id: "vem", label: "Vem, e Segue-Me" },
+    { id: "ia", label: "Criador IA" },
+    { id: "roteiro", label: "Roteiro" },
+    { id: "guia", label: "Guia e Regras" },
+  ];
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       {/* Top Bar Contract: 3 zones separated by gap-8 */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
+      <header className="bg-white border-b border-slate-200 md:sticky md:top-0 z-30">
         <div className="max-w-[1440px] mx-auto px-6 h-16 flex items-center justify-between gap-8">
           <a
             href="#top"
@@ -364,15 +396,8 @@ export default function App() {
             Rádio Luz do Evangelho
           </a>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600">
-            {(
-              [
-                { id: "montagem", label: "MP3 Prontos" },
-                { id: "roteiro", label: "Roteiro" },
-                { id: "diretrizes", label: "Diretrizes" },
-                { id: "guia", label: "Guia de Áudio" },
-              ] as const
-            ).map((item) => {
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
+            {navItems.map((item) => {
               const active = activeTab === item.id;
               return (
                 <button
@@ -416,14 +441,7 @@ export default function App() {
 
         {/* Mobile secondary nav */}
         <div className="md:hidden border-t border-slate-200 px-4 py-2 flex items-center gap-4 overflow-x-auto text-xs font-medium">
-          {(
-            [
-              { id: "montagem", label: "MP3 Prontos" },
-              { id: "roteiro", label: "Roteiro" },
-              { id: "diretrizes", label: "Diretrizes" },
-              { id: "guia", label: "Guia de Áudio" },
-            ] as const
-          ).map((item) => (
+          {navItems.map((item) => (
             <button
               key={item.id}
               type="button"
@@ -440,7 +458,7 @@ export default function App() {
 
       {/* Main Studio Workspace */}
       <main className="flex-1 max-w-[1440px] w-full mx-auto px-6 py-8 flex flex-col lg:flex-row gap-8 items-start">
-        {/* Sidebar: Block Queue & Cast Summary */}
+        {/* Sidebar: Block Queue & 4-Voice Cast Summary */}
         <aside className="w-full lg:w-72 shrink-0 space-y-6">
           <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-200">
             <div className="px-4 py-3 flex items-center justify-between">
@@ -550,7 +568,7 @@ export default function App() {
             </div>
           </div>
 
-          {/* Quiet Cast & Broadcast Summary */}
+          {/* Cast & Broadcast Summary */}
           <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3 text-xs">
             <p className="font-semibold text-slate-900">Elenco e Padrão de Áudio</p>
             <div className="space-y-2 text-slate-600">
@@ -562,13 +580,21 @@ export default function App() {
                 <span className="font-medium text-teal-800">CLARA</span>
                 <span className="font-mono text-slate-500">Kore · Feminina</span>
               </div>
+              <div className="flex items-center justify-between">
+                <span className="font-medium text-indigo-800">SÊNIOR</span>
+                <span className="font-mono text-slate-500">Orus · Veterano</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="font-medium text-rose-800">JOVEM</span>
+                <span className="font-mono text-slate-500">Zephyr · Jovem</span>
+              </div>
               <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
                 <span>Idioma</span>
                 <span className="font-medium text-slate-800">Português (BR)</span>
               </div>
               <div className="flex items-center justify-between">
-                <span>Notícias</span>
-                <span className="font-medium text-slate-800">Áudio 100% limpo</span>
+                <span>Exportação</span>
+                <span className="font-medium text-slate-800">MP3 192 kbps</span>
               </div>
             </div>
           </div>
@@ -608,13 +634,37 @@ export default function App() {
                 setSelectedBlockId(id);
                 setActiveTab("roteiro");
               }}
+              onOpenVemSegueMe={() => setActiveTab("vem")}
+              onOpenAiCreator={() => setActiveTab("ia")}
               isGeneratingBatch={isGeneratingBatch}
             />
           )}
 
-          {activeTab === "diretrizes" && <GuidelinesView />}
+          {activeTab === "vem" && (
+            <VemSegueMeView
+              libraryItems={prebuiltLibrary}
+              onOpenAiWithPrompt={(prompt, preset) => {
+                setAiDraftPrompt(prompt);
+                setAiDraftPreset(preset);
+                setActiveTab("ia");
+              }}
+            />
+          )}
 
-          {activeTab === "guia" && <AudioGuideView />}
+          {activeTab === "ia" && (
+            <AiStudioCreatorView
+              initialPrompt={aiDraftPrompt}
+              initialPreset={aiDraftPreset}
+              onAddSegmentToBlocks={handleAddAiSegmentToBlocks}
+            />
+          )}
+
+          {activeTab === "guia" && (
+            <div className="space-y-8">
+              <GuidelinesView />
+              <AudioGuideView />
+            </div>
+          )}
         </section>
       </main>
 

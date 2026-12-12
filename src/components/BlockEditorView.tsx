@@ -297,34 +297,33 @@ export function BlockEditorView({
             key={line.id}
             className="px-5 py-4 flex flex-col sm:flex-row sm:items-start gap-3 hover:bg-slate-50/70 transition-colors"
           >
-            <div className="flex items-center gap-2.5 sm:w-44 shrink-0 pt-1">
+            <div className="flex items-center gap-2.5 sm:w-64 shrink-0 pt-1">
               <span className="text-xs font-mono tabular-nums text-slate-400 w-6">
                 {String(index + 1).padStart(2, "0")}
               </span>
 
               <div className="inline-flex p-0.5 bg-slate-100 rounded-md">
-                <button
-                  type="button"
-                  onClick={() => handleToggleSpeaker(line.id, "DAVI")}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-sm transition-colors whitespace-nowrap ${
-                    line.speaker === "DAVI"
-                      ? "bg-white text-amber-800 shadow-xs"
-                      : "text-slate-500 hover:text-slate-800"
-                  }`}
-                >
-                  DAVI
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleToggleSpeaker(line.id, "CLARA")}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-sm transition-colors whitespace-nowrap ${
-                    line.speaker === "CLARA"
-                      ? "bg-white text-teal-800 shadow-xs"
-                      : "text-slate-500 hover:text-slate-800"
-                  }`}
-                >
-                  CLARA
-                </button>
+                {(
+                  [
+                    { id: "DAVI", label: "DAVI", active: "text-amber-800" },
+                    { id: "CLARA", label: "CLARA", active: "text-teal-800" },
+                    { id: "SENIOR", label: "SÊNIOR", active: "text-indigo-800" },
+                    { id: "JOVEM", label: "JOVEM", active: "text-rose-800" },
+                  ] as const
+                ).map((role) => (
+                  <button
+                    key={role.id}
+                    type="button"
+                    onClick={() => handleToggleSpeaker(line.id, role.id)}
+                    className={`px-2 py-1 text-xs font-medium rounded-sm transition-colors whitespace-nowrap ${
+                      line.speaker === role.id
+                        ? `bg-white ${role.active} shadow-xs`
+                        : "text-slate-500 hover:text-slate-800"
+                    }`}
+                  >
+                    {role.label}
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -388,8 +387,8 @@ export function BlockEditorView({
                 Colar roteiro em lote ({block.code})
               </h3>
               <p className="text-xs text-slate-500 mt-1">
-                Cole as falas no formato DAVI: ... e CLARA: ... uma por parágrafo. Marcações entre
-                colchetes serão limpas automaticamente.
+                Cole as falas no formato DAVI:, CLARA:, SÊNIOR: ou JOVEM: uma por parágrafo.
+                Marcações entre colchetes serão limpas automaticamente.
               </p>
             </div>
 
@@ -397,7 +396,7 @@ export function BlockEditorView({
               value={bulkDraft}
               onChange={(e) => setBulkDraft(e.target.value)}
               rows={10}
-              placeholder={"DAVI: Primeira fala...\n\nCLARA: Segunda fala..."}
+              placeholder={"DAVI: Primeira fala...\n\nCLARA: Segunda fala...\n\nSÊNIOR: Comentário experiente...\n\nJOVEM: Aplicação prática..."}
               className="w-full text-sm text-slate-800 border border-slate-300 rounded-md p-3 focus:outline-none focus:border-slate-500"
             />
 

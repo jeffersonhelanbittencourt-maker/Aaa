@@ -4,7 +4,7 @@ export function AudioGuideView() {
       num: "01",
       title: "Exporte as falas limpas (ou o episódio pronto)",
       description:
-        "Na aba Roteiro, gere cada bloco e baixe em MP3 ou WAV. Todas as notícias saem totalmente limpas, sem música de fundo nem efeitos sonoros. Se quiser o episódio já unido com cama musical suave nas vinhetas e encerramento, use a aba Montagem MP3.",
+        "Na aba Roteiro, gere cada bloco e baixe em MP3 ou WAV. Todas as notícias saem totalmente limpas, sem música de fundo nem efeitos sonoros. Se quiser o episódio já unido com cama musical suave nas vinhetas e encerramento, use a aba MP3 Prontos.",
     },
     {
       num: "02",

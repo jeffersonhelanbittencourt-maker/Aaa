@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { GoogleGenAI, Modality } from "@google/genai";
+import { GoogleGenAI, Modality, Type } from "@google/genai";
 import express from "express";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -8,6 +8,15 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
+
+const textAi = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
+  httpOptions: {
+    headers: {
+      "User-Agent": "aistudio-build",
+    },
+  },
+});
 
 // speechMetadata, speechConfig, and Live API require v1beta on @google/genai >= 3.0.0.
 const ttsAi = new GoogleGenAI({
@@ -30,7 +39,7 @@ const liveAi = new GoogleGenAI({
   },
 });
 
-export type SpeakerRole = "DAVI" | "CLARA";
+export type SpeakerRole = "DAVI" | "CLARA" | "SENIOR" | "JOVEM";
 
 export interface DialogueLineInput {
   speaker: SpeakerRole;
@@ -40,17 +49,29 @@ export interface DialogueLineInput {
 const VOICE_MAP: Record<SpeakerRole, string> = {
   DAVI: "Charon",
   CLARA: "Kore",
+  SENIOR: "Orus",
+  JOVEM: "Zephyr",
 };
 
 const STYLE_MAP: Record<SpeakerRole, string> = {
-  DAVI: "Locutor de rádio FM brasileiro, voz masculina calorosa, firme e informativa, ritmo natural e próximo, sem exagero teatral.",
-  CLARA: "Locutora de rádio FM brasileira, voz feminina clara, acolhedora e objetiva, ritmo natural e próximo, sem exagero teatral.",
+  DAVI: "Locutor de rádio FM brasileiro, voz masculina calorosa, firme e informativa, ritmo natural e próximo.",
+  CLARA: "Locutora de rádio FM brasileira, voz feminina clara, acolhedora e objetiva, ritmo natural e próximo.",
+  SENIOR: "Irmão mais velho e experiente falando no rádio brasileiro, voz masculina madura, serena, sábia e paternal.",
+  JOVEM: "Jovem adulta brasileira participando de conversa de rádio, voz clara, esperançosa, natural e animada.",
 };
+
+function normalizeSpeaker(raw?: string): SpeakerRole {
+  const upper = String(raw ?? "DAVI").toUpperCase();
+  if (upper === "CLARA") return "CLARA";
+  if (upper === "SENIOR" || upper === "SÊNIOR") return "SENIOR";
+  if (upper === "JOVEM") return "JOVEM";
+  return "DAVI";
+}
 
 function sanitizeSpokenText(raw: string): string {
   return raw
     .replace(/\[[^\]]*\]/g, " ")
-    .replace(/^\s*(?:DAVI|CLARA)\s*:\s*/i, "")
+    .replace(/^\s*(?:DAVI|CLARA|SENIOR|SÊNIOR|JOVEM)\s*:\s*/i, "")
     .replace(/^\s*\d{1,3}\s*[.)-]\s*/, "")
     .replace(/\bSUD\b/g, "Súde")
     .replace(/\s+/g, " ")
@@ -114,7 +135,7 @@ function trimEdgeSilence(pcm: Buffer, sampleRate = 24000): Buffer {
   const sampleCount = Math.floor(pcm.length / 2);
   if (sampleCount === 0) return pcm;
 
-  const threshold = 220; // ~0.7% of 16-bit full scale
+  const threshold = 220;
   const padSamples = Math.floor(sampleRate * 0.05);
 
   let firstNonSilent = 0;
@@ -208,68 +229,6 @@ async function withRetry<T>(fn: () => Promise<T>, maxAttempts = 4): Promise<T> {
   throw lastError;
 }
 
-// Uses gemini-3.8-flash-tts multi-speaker without placing speaker names inside part.text
-async function synthesizeMultiSpeakerChunk(lines: DialogueLineInput[]): Promise<ParsedWav> {
-  const uniqueSpeakers = Array.from(new Set(lines.map((l) => l.speaker)));
-
-  if (uniqueSpeakers.length === 2) {
-    const response = await withRetry(() =>
-      ttsAi.models.generateContent({
-        model: "gemini-3.8-flash-tts",
-        contents: [
-          {
-            role: "user",
-            parts: lines.map((line) => ({
-              text: line.text,
-              speechMetadata: {
-                speaker: line.speaker,
-                style: STYLE_MAP[line.speaker],
-              },
-            })),
-          },
-        ],
-        config: {
-          responseModalities: ["AUDIO"],
-          speechConfig: {
-            multiSpeakerVoiceConfig: {
-              speakerVoiceConfigs: [
-                {
-                  speaker: "DAVI",
-                  voiceConfig: {
-                    prebuiltVoiceConfig: { voiceName: VOICE_MAP.DAVI },
-                  },
-                },
-                {
-                  speaker: "CLARA",
-                  voiceConfig: {
-                    prebuiltVoiceConfig: { voiceName: VOICE_MAP.CLARA },
-                  },
-                },
-              ],
-            },
-          },
-        },
-      })
-    );
-
-    const base64Audio =
-      response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-    if (!base64Audio) {
-      throw new Error("O modelo de voz não retornou áudio para o trecho enviado.");
-    }
-    const parsed = extractWavPcm(Buffer.from(base64Audio, "base64"));
-    return {
-      ...parsed,
-      pcmData: trimEdgeSilence(parsed.pcmData, parsed.sampleRate),
-    };
-  }
-
-  return synthesizeSingleTurn({
-    speaker: uniqueSpeakers[0],
-    text: lines.map((l) => l.text).join(" "),
-  });
-}
-
 async function synthesizeViaLiveApi(line: DialogueLineInput): Promise<ParsedWav> {
   const chunks: Buffer[] = [];
   let finished = false;
@@ -280,10 +239,7 @@ async function synthesizeViaLiveApi(line: DialogueLineInput): Promise<ParsedWav>
     rejectDone = rej;
   });
 
-  const roleDesc =
-    line.speaker === "DAVI"
-      ? "um locutor de rádio FM brasileiro, voz masculina calorosa, firme e natural"
-      : "uma locutora de rádio FM brasileira, voz feminina clara, acolhedora e natural";
+  const roleDesc = STYLE_MAP[line.speaker];
 
   const session = await liveAi.live.connect({
     model: "gemini-4-live",
@@ -294,7 +250,7 @@ async function synthesizeViaLiveApi(line: DialogueLineInput): Promise<ParsedWav>
           prebuiltVoiceConfig: { voiceName: VOICE_MAP[line.speaker] },
         },
       },
-      systemInstruction: `Você é ${roleDesc}. Leia exatamente, palavra por palavra, apenas o texto solicitado em português do Brasil, sem adicionar introduções, comentários ou nomes de locutores.`,
+      systemInstruction: `Você atua como ${roleDesc}. Leia em voz alta exclusivamente as palavras enviadas pelo usuário em português do Brasil, sem adicionar introduções, comentários ou nomes de locutores.`,
     },
     callbacks: {
       onmessage: (msg) => {
@@ -325,11 +281,12 @@ async function synthesizeViaLiveApi(line: DialogueLineInput): Promise<ParsedWav>
   });
 
   try {
+    await new Promise((r) => setTimeout(r, 340));
     session.sendClientContent({
       turns: [
         {
           role: "user",
-          parts: [{ text: `Leia exatamente este texto: ${line.text}` }],
+          parts: [{ text: line.text }],
         },
       ],
       turnComplete: true,
@@ -338,7 +295,7 @@ async function synthesizeViaLiveApi(line: DialogueLineInput): Promise<ParsedWav>
     await Promise.race([
       donePromise,
       new Promise((_, rej) =>
-        setTimeout(() => rej(new Error("Tempo esgotado na síntese de voz Live.")), 20000)
+        setTimeout(() => rej(new Error("Tempo esgotado na síntese de voz Live.")), 24000)
       ),
     ]);
   } finally {
@@ -359,31 +316,33 @@ async function synthesizeViaLiveApi(line: DialogueLineInput): Promise<ParsedWav>
 
 async function synthesizeSingleTurn(line: DialogueLineInput): Promise<ParsedWav> {
   try {
-    const response = await withRetry(() =>
-      ttsAi.models.generateContent({
-        model: "gemini-3.8-flash-lite-tts",
-        contents: [
-          {
-            role: "user",
-            parts: [
-              {
-                text: line.text,
-                speechMetadata: {
-                  style: STYLE_MAP[line.speaker],
+    const response = await withRetry(
+      () =>
+        ttsAi.models.generateContent({
+          model: "gemini-3.8-flash-lite-tts",
+          contents: [
+            {
+              role: "user",
+              parts: [
+                {
+                  text: line.text,
+                  speechMetadata: {
+                    style: STYLE_MAP[line.speaker],
+                  },
                 },
+              ],
+            },
+          ],
+          config: {
+            responseModalities: ["AUDIO"],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: VOICE_MAP[line.speaker] },
               },
-            ],
-          },
-        ],
-        config: {
-          responseModalities: ["AUDIO"],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: { voiceName: VOICE_MAP[line.speaker] },
             },
           },
-        },
-      })
+        }),
+      2
     );
 
     const base64Audio =
@@ -406,9 +365,83 @@ async function synthesizeSingleTurn(line: DialogueLineInput): Promise<ParsedWav>
   }
 }
 
+async function synthesizeChunk(lines: DialogueLineInput[]): Promise<ParsedWav[]> {
+  const uniqueSpeakers = Array.from(new Set(lines.map((l) => l.speaker)));
+
+  // Fast dual-speaker path strictly when only DAVI & CLARA appear
+  if (
+    uniqueSpeakers.length === 2 &&
+    uniqueSpeakers.includes("DAVI") &&
+    uniqueSpeakers.includes("CLARA")
+  ) {
+    try {
+      const response = await withRetry(
+        () =>
+          ttsAi.models.generateContent({
+            model: "gemini-3.8-flash-tts",
+            contents: [
+              {
+                role: "user",
+                parts: lines.map((line) => ({
+                  text: line.text,
+                  speechMetadata: {
+                    speaker: line.speaker,
+                    style: STYLE_MAP[line.speaker],
+                  },
+                })),
+              },
+            ],
+            config: {
+              responseModalities: ["AUDIO"],
+              speechConfig: {
+                multiSpeakerVoiceConfig: {
+                  speakerVoiceConfigs: [
+                    {
+                      speaker: "DAVI",
+                      voiceConfig: {
+                        prebuiltVoiceConfig: { voiceName: VOICE_MAP.DAVI },
+                      },
+                    },
+                    {
+                      speaker: "CLARA",
+                      voiceConfig: {
+                        prebuiltVoiceConfig: { voiceName: VOICE_MAP.CLARA },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          }),
+        2
+      );
+
+      const base64Audio =
+        response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+      if (base64Audio) {
+        const parsed = extractWavPcm(Buffer.from(base64Audio, "base64"));
+        return [
+          {
+            ...parsed,
+            pcmData: trimEdgeSilence(parsed.pcmData, parsed.sampleRate),
+          },
+        ];
+      }
+    } catch {
+      // Fall through cleanly to single-turn per-voice synthesis with Live API fallback
+    }
+  }
+
+  const results: ParsedWav[] = [];
+  for (const line of lines) {
+    results.push(await synthesizeSingleTurn(line));
+  }
+  return results;
+}
+
 function formatApiError(err: unknown): { status: number; message: string } {
   const raw = err instanceof Error ? err.message : String(err);
-  console.error("[TTS Error]", raw);
+  console.error("[API Error]", raw);
   if (raw.includes("API_KEY_INVALID") || raw.includes("PERMISSION_DENIED") || raw.includes("403")) {
     return {
       status: 403,
@@ -419,18 +452,18 @@ function formatApiError(err: unknown): { status: number; message: string } {
   if (raw.includes("RESOURCE_EXHAUSTED") || raw.includes("429")) {
     return {
       status: 429,
-      message: `Limite de requisições da API atingido no momento. (${raw.slice(0, 220)})`,
+      message: `Limite de requisições da API atingido no momento. Tente novamente em alguns segundos.`,
     };
   }
   if (raw.includes("NOT_FOUND") || raw.includes("404")) {
     return {
       status: 404,
-      message: "Modelo de síntese de voz não encontrado. Verifique a configuração do servidor.",
+      message: "Modelo não encontrado. Verifique a configuração do servidor.",
     };
   }
   return {
     status: 500,
-    message: raw || "Erro inesperado ao gerar o áudio deste bloco.",
+    message: raw || "Erro inesperado no processamento do estúdio.",
   };
 }
 
@@ -443,6 +476,145 @@ async function startServer() {
       ok: true,
       hasApiKey: Boolean(process.env.GEMINI_API_KEY),
     });
+  });
+
+  app.post("/api/ai/create-radio-segment", async (req, res) => {
+    if (!process.env.GEMINI_API_KEY) {
+      res.status(500).json({
+        error: "Variável GEMINI_API_KEY não configurada no servidor.",
+      });
+      return;
+    }
+
+    try {
+      const prompt = String(req.body?.prompt ?? "").trim();
+      const preset = String(req.body?.preset ?? "").trim();
+      const includeMultiGen = Boolean(req.body?.includeMultiGen ?? true);
+
+      if (!prompt) {
+        res.status(400).json({ error: "Descreva o programa, reflexão ou convite que deseja criar." });
+        return;
+      }
+
+      const todayStr = new Date().toLocaleDateString("pt-BR", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      });
+
+      const systemInstruction = `Você é o diretor artístico e roteirista da emissora digital independente "Rádio Luz do Evangelho" (Slogan: "Uma voz de esperança. Uma luz para sua jornada.").
+Data de hoje: ${todayStr}.
+
+Contexto do currículo "Vem, e Segue-Me" (Velho Testamento 2026) de dezembro de 2026:
+- Semana de 7 a 13 de dezembro de 2026: Ageu 1–2; Zacarias 1–4; 7–14 ("Santidade ao Senhor"). Temas: colocar o Senhor em primeiro lugar, reconstrução do templo, vestes limpas de Josué pela Expiação de Cristo, "Não por força nem por violência, mas pelo meu Espírito" (Zacarias 4:6), profecia messiânica de Zacarias 9:9 e "Santidade ao Senhor" (Zacarias 14:20).
+- Próxima semana (14 a 20 de dezembro de 2026): Malaquias 1–4 ("Voltarei para vós"). Temas: fogo do refinador, dízimos e ofertas ("provai-me nisto"), Elias e os corações dos pais aos filhos.
+- Semana de Natal (21 a 27 de dezembro de 2026): Especial de Natal — O Nascimento e Missão Redentora de Jesus Cristo.
+
+Regras obrigatórias do estúdio:
+1. Idioma: 100% Português do Brasil natural, caloroso e claro para rádio FM.
+2. Emissora independente: deixe claro quando aplicável que a Rádio Luz do Evangelho não possui vínculo oficial com A Igreja de Jesus Cristo dos Santos dos Últimos Dias.
+3. PROIBIDO colocar nomes de locutores ("Davi:", "Clara:", "[pausa]", "música:") dentro do texto das falas ("text"). Cada item em "lines" deve ter apenas as palavras exatas que serão faladas em voz alta. Nunca coloque "Davi" ou "Clara" como vocativo se dirigindo um ao outro.
+4. Vozes disponíveis em "speaker":
+   - "DAVI": Apresentador principal (voz masculina calorosa e firme)
+   - "CLARA": Apresentadora principal (voz feminina clara e acolhedora)
+   - "SENIOR": Irmão veterano / pessoa mais velha, sábia, serena e experiente
+   - "JOVEM": Jovem convidada entusiasmada, prática e sincera
+${includeMultiGen ? 'Use pelo menos 3 vozes distintas (incluindo "SENIOR" e/ou "JOVEM" junto com "DAVI" e "CLARA") sempre que o pedido for um programa de estudo, mesa-redonda, Vem e Segue-Me ou bate-papo.' : ""}
+5. Categorias válidas em "category": "vem_segue_me" | "musica" | "convite" | "intervalo" | "reflexao" | "radionovela".
+6. Se o usuário pedir "propaganda" ou "convite da igreja", crie no estilo elegante de spot institucional de rádio convidando pessoas para visitar uma reunião dominical, conhecer o Evangelho, estudar o Livro de Mórmon, falar com missionários ou descobrir a história da família — com acolhimento e zero comércio.
+7. Em "technicalNotes", inclua explicações técnicas, contexto histórico das escrituras ou dicas práticas de locução e produção. Em "scheduleTip", explique como encaixar na grade (ex.: sequência com hinos e intervalos para compor um bloco de 30 a 60 minutos).
+8. Gere entre 6 e 16 falas ricas e bem ritmadas (ou 3 a 5 falas se for um intervalo curto).`;
+
+      const response = await textAi.models.generateContent({
+        model: "gemini-4-hydrogen",
+        contents: preset ? `[Tipo sugerido: ${preset}]\nPedido do radialista: ${prompt}` : prompt,
+        config: {
+          systemInstruction,
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              title: { type: Type.STRING },
+              subtitle: { type: Type.STRING },
+              category: {
+                type: Type.STRING,
+                enum: [
+                  "vem_segue_me",
+                  "musica",
+                  "convite",
+                  "intervalo",
+                  "reflexao",
+                  "radionovela",
+                ],
+              },
+              allowMusicBed: { type: Type.BOOLEAN },
+              technicalNotes: { type: Type.STRING },
+              scheduleTip: { type: Type.STRING },
+              lines: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    speaker: {
+                      type: Type.STRING,
+                      enum: ["DAVI", "CLARA", "SENIOR", "JOVEM"],
+                    },
+                    text: { type: Type.STRING },
+                  },
+                  required: ["speaker", "text"],
+                },
+              },
+            },
+            required: [
+              "title",
+              "subtitle",
+              "category",
+              "allowMusicBed",
+              "technicalNotes",
+              "scheduleTip",
+              "lines",
+            ],
+          },
+        },
+      });
+
+      const rawJson = (response.text ?? "{}").trim();
+      const parsed = JSON.parse(rawJson) as {
+        title?: string;
+        subtitle?: string;
+        category?: string;
+        allowMusicBed?: boolean;
+        technicalNotes?: string;
+        scheduleTip?: string;
+        lines?: Array<{ speaker?: string; text?: string }>;
+      };
+
+      const cleanLines = (parsed.lines ?? [])
+        .map((item, idx) => ({
+          id: `ai-${Date.now()}-${idx}`,
+          speaker: normalizeSpeaker(item.speaker),
+          text: sanitizeSpokenText(String(item.text ?? "")).replace(/\bSúde\b/g, "SUD"),
+        }))
+        .filter((item) => item.text.length > 0);
+
+      if (cleanLines.length === 0) {
+        throw new Error("A IA não retornou falas válidas para este roteiro.");
+      }
+
+      res.json({
+        title: parsed.title || "Programa Especial Criado por IA",
+        subtitle: parsed.subtitle || "Roteiro inédito para a Rádio Luz do Evangelho",
+        category: parsed.category || "musica",
+        allowMusicBed: Boolean(parsed.allowMusicBed),
+        technicalNotes: parsed.technicalNotes || "",
+        scheduleTip: parsed.scheduleTip || "",
+        lines: cleanLines,
+      });
+    } catch (error) {
+      const formatted = formatApiError(error);
+      res.status(formatted.status).json({ error: formatted.message });
+    }
   });
 
   app.post("/api/tts/generate-block", async (req, res) => {
@@ -466,7 +638,7 @@ async function startServer() {
 
       const cleanedLines: DialogueLineInput[] = body.lines
         .map((item) => ({
-          speaker: (item.speaker === "CLARA" ? "CLARA" : "DAVI") as SpeakerRole,
+          speaker: normalizeSpeaker(item.speaker),
           text: sanitizeSpokenText(String(item.text ?? "")),
         }))
         .filter((item) => item.text.length > 0);
@@ -476,8 +648,7 @@ async function startServer() {
         return;
       }
 
-      // Chunk into groups of 5 dialogue turns using multiSpeakerVoiceConfig without speaker-name prefixes in text
-      const CHUNK_SIZE = 5;
+      const CHUNK_SIZE = 4;
       const chunks: DialogueLineInput[][] = [];
       for (let i = 0; i < cleanedLines.length; i += CHUNK_SIZE) {
         chunks.push(cleanedLines.slice(i, i + CHUNK_SIZE));
@@ -485,10 +656,10 @@ async function startServer() {
 
       const parsedTurns: ParsedWav[] = [];
       for (let i = 0; i < chunks.length; i++) {
-        const result = await synthesizeMultiSpeakerChunk(chunks[i]);
-        parsedTurns.push(result);
+        const chunkResults = await synthesizeChunk(chunks[i]);
+        parsedTurns.push(...chunkResults);
         if (i < chunks.length - 1) {
-          await new Promise((r) => setTimeout(r, 1500));
+          await new Promise((r) => setTimeout(r, 700));
         }
       }
 
@@ -498,7 +669,7 @@ async function startServer() {
         base.sampleRate,
         base.numChannels,
         base.bitsPerSample,
-        300
+        280
       );
 
       res.json({
@@ -523,13 +694,15 @@ async function startServer() {
     }
 
     try {
-      const speaker: SpeakerRole = req.body?.speaker === "CLARA" ? "CLARA" : "DAVI";
-      const sampleText =
-        speaker === "DAVI"
-          ? "Você está na Rádio Luz do Evangelho. Uma voz de esperança, uma luz para sua jornada."
-          : "Aqui é o Giro Súde, na Rádio Luz do Evangelho, trazendo informações com clareza e acolhimento.";
+      const speaker = normalizeSpeaker(req.body?.speaker);
+      const samples: Record<SpeakerRole, string> = {
+        DAVI: "Você está na Rádio Luz do Evangelho. Uma voz de esperança, uma luz para sua jornada.",
+        CLARA: "Aqui é o Giro Súde, na Rádio Luz do Evangelho, trazendo informações com clareza e acolhimento.",
+        SENIOR: "Ao longo dos anos aprendemos que aplicar o coração às escrituras traz firmeza e paz para toda a família.",
+        JOVEM: "É incrível ver como os ensinamentos antigos dos profetas fazem todo sentido nos desafios da nossa semana hoje!",
+      };
 
-      const parsed = await synthesizeSingleTurn({ speaker, text: sampleText });
+      const parsed = await synthesizeSingleTurn({ speaker, text: samples[speaker] });
       const { wavBuffer, durationSeconds } = buildCanonicalWav(
         [parsed.pcmData],
         parsed.sampleRate,

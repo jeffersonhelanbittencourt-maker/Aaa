@@ -13,6 +13,7 @@ interface AudioPlayerBarProps {
   isEncodingMp3?: boolean;
   mp3Progress?: number;
   autoPlay?: boolean;
+  onEnded?: () => void;
 }
 
 export function AudioPlayerBar({
@@ -26,6 +27,7 @@ export function AudioPlayerBar({
   isEncodingMp3 = false,
   mp3Progress = 0,
   autoPlay = false,
+  onEnded,
 }: AudioPlayerBarProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -50,7 +52,13 @@ export function AudioPlayerBar({
           });
       }
     }
-  }, [blobUrl, durationSeconds, playbackRate, autoPlay]);
+  }, [blobUrl, durationSeconds, autoPlay]);
+
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.playbackRate = playbackRate;
+    }
+  }, [playbackRate]);
 
   const togglePlay = async () => {
     const el = audioRef.current;
@@ -77,9 +85,6 @@ export function AudioPlayerBar({
     const next: 0.95 | 1 | 1.05 =
       playbackRate === 1 ? 1.05 : playbackRate === 1.05 ? 0.95 : 1;
     setPlaybackRate(next);
-    if (audioRef.current) {
-      audioRef.current.playbackRate = next;
-    }
   };
 
   const progressRatio = totalTime > 0 ? Math.min(1, currentTime / totalTime) : 0;
@@ -95,7 +100,10 @@ export function AudioPlayerBar({
             setTotalTime(e.currentTarget.duration);
           }
         }}
-        onEnded={() => setIsPlaying(false)}
+        onEnded={() => {
+          setIsPlaying(false);
+          onEnded?.();
+        }}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-4">

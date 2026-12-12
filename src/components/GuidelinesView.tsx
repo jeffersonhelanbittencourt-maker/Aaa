@@ -112,8 +112,8 @@ export function GuidelinesView() {
               <p className="text-sm font-semibold text-amber-800">DAVI · Voz Masculina</p>
               <p className="text-xs text-slate-500 font-mono">Perfil Gemini TTS: Charon</p>
               <p className="text-xs text-slate-600 leading-relaxed pt-1">
-                Tom caloroso, firme e informativo. Conduz manchetes, anúncios oficiais e
-                recapitulações com clareza.
+                Tom caloroso, firme e informativo. Conduz manchetes, anúncios e recapitulações com
+                clareza.
               </p>
             </div>
             <button
@@ -136,8 +136,8 @@ export function GuidelinesView() {
               <p className="text-sm font-semibold text-teal-800">CLARA · Voz Feminina</p>
               <p className="text-xs text-slate-500 font-mono">Perfil Gemini TTS: Kore</p>
               <p className="text-xs text-slate-600 leading-relaxed pt-1">
-                Tom claro, acolhedor e objetivo. Apresenta contexto, orientações práticas ao
-                ouvinte e encerramento cordial.
+                Tom claro, acolhedor e objetivo. Apresenta contexto, orientações práticas ao ouvinte
+                e encerramento cordial.
               </p>
             </div>
             <button
@@ -147,6 +147,58 @@ export function GuidelinesView() {
               className="px-3 py-1.5 text-xs font-medium text-slate-800 border border-slate-300 hover:bg-slate-50 rounded-md inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
             >
               {auditionLoading === "CLARA" ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Volume2 className="w-3.5 h-3.5" />
+              )}
+              Ouvir Voz
+            </button>
+          </div>
+
+          <div className="border border-slate-200 rounded-md p-4 flex items-start justify-between gap-4">
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-indigo-800">
+                SÊNIOR · Irmão Veterano (Mais Velho)
+              </p>
+              <p className="text-xs text-slate-500 font-mono">Perfil Gemini TTS: Orus</p>
+              <p className="text-xs text-slate-600 leading-relaxed pt-1">
+                Voz madura, serena e experienciada para comentários históricos, técnicos e
+                testemunhos no programa Vem, e Segue-Me.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleAudition("SENIOR")}
+              disabled={auditionLoading !== null}
+              className="px-3 py-1.5 text-xs font-medium text-slate-800 border border-slate-300 hover:bg-slate-50 rounded-md inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+            >
+              {auditionLoading === "SENIOR" ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Volume2 className="w-3.5 h-3.5" />
+              )}
+              Ouvir Voz
+            </button>
+          </div>
+
+          <div className="border border-slate-200 rounded-md p-4 flex items-start justify-between gap-4">
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-rose-800">
+                JOVEM · Convidada Jovem Adulta
+              </p>
+              <p className="text-xs text-slate-500 font-mono">Perfil Gemini TTS: Zephyr</p>
+              <p className="text-xs text-slate-600 leading-relaxed pt-1">
+                Voz jovem, espontânea e esperançosa trazendo perguntas e aplicações práticas do
+                evangelho para a nova geração.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleAudition("JOVEM")}
+              disabled={auditionLoading !== null}
+              className="px-3 py-1.5 text-xs font-medium text-slate-800 border border-slate-300 hover:bg-slate-50 rounded-md inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+            >
+              {auditionLoading === "JOVEM" ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
                 <Volume2 className="w-3.5 h-3.5" />

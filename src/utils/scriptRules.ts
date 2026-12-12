@@ -9,6 +9,36 @@ export interface BlockComplianceReport {
   estimatedSeconds: number;
 }
 
+export const SPEAKER_META: Record<
+  SpeakerRole,
+  { shortLabel: string; roleTitle: string; voiceId: string; toneClass: string }
+> = {
+  DAVI: {
+    shortLabel: "DAVI",
+    roleTitle: "Apresentador",
+    voiceId: "Charon · Masculina",
+    toneClass: "text-amber-800",
+  },
+  CLARA: {
+    shortLabel: "CLARA",
+    roleTitle: "Apresentadora",
+    voiceId: "Kore · Feminina",
+    toneClass: "text-teal-800",
+  },
+  SENIOR: {
+    shortLabel: "SÊNIOR",
+    roleTitle: "Irmão Veterano",
+    voiceId: "Orus · Madura",
+    toneClass: "text-indigo-800",
+  },
+  JOVEM: {
+    shortLabel: "JOVEM",
+    roleTitle: "Jovem Convidada",
+    voiceId: "Zephyr · Jovem",
+    toneClass: "text-rose-800",
+  },
+};
+
 const KNOWN_PERSON_PATTERNS: Array<{ label: string; regex: RegExp }> = [
   { label: "Ronald Rasband", regex: /\bRonald\s+Rasband\b/gi },
   { label: "Ulisses Soares", regex: /\bUlisses\s+Soares\b/gi },
@@ -21,7 +51,7 @@ const KNOWN_PERSON_PATTERNS: Array<{ label: string; regex: RegExp }> = [
 export function sanitizeDialogueText(raw: string): string {
   return raw
     .replace(/\[[^\]]*\]/g, " ")
-    .replace(/^\s*(?:DAVI|CLARA)\s*:\s*/i, "")
+    .replace(/^\s*(?:DAVI|CLARA|SENIOR|SÊNIOR|JOVEM)\s*:\s*/i, "")
     .replace(/^\s*\d{1,3}\s*[.)-]\s*/, "")
     .replace(/\s+/g, " ")
     .trim();
@@ -39,7 +69,7 @@ export function inspectBlockCompliance(block: ScriptBlock): BlockComplianceRepor
     if (brackets) {
       bracketCount += brackets.length;
     }
-    if (/^\s*(?:DAVI|CLARA)\s*:/i.test(line.text)) {
+    if (/^\s*(?:DAVI|CLARA|SENIOR|SÊNIOR|JOVEM)\s*:/i.test(line.text)) {
       speakerPrefixCount += 1;
     }
     if (/^\s*\d{1,3}\s*[.)-]\s*/.test(line.text)) {
@@ -86,9 +116,17 @@ export function parseBulkScript(rawText: string): DialogueLine[] {
 
   for (let i = 0; i < paragraphs.length; i++) {
     const line = paragraphs[i];
-    const match = line.match(/^(DAVI|CLARA)\s*:\s*(.+)$/i);
+    const match = line.match(/^(DAVI|CLARA|SENIOR|SÊNIOR|JOVEM)\s*:\s*(.+)$/i);
     if (match) {
-      const speaker = match[1].toUpperCase() as SpeakerRole;
+      const rawRole = match[1].toUpperCase();
+      const speaker: SpeakerRole =
+        rawRole === "SÊNIOR" || rawRole === "SENIOR"
+          ? "SENIOR"
+          : rawRole === "JOVEM"
+            ? "JOVEM"
+            : rawRole === "CLARA"
+              ? "CLARA"
+              : "DAVI";
       lastSpeaker = speaker;
       const text = sanitizeDialogueText(match[2]);
       if (text) {
